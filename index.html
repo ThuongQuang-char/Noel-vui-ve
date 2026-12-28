@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cây Thông Noel 3D • Kỵ Sĩ Mèo</title>
+  <style>
+    :root {
+      --bg-top: #050914;
+      --bg-bot: #0d1b2a;
+      --accent: #ffd166;
+      --panel: rgba(10, 18, 32, 0.72);
+      --border: rgba(255, 255, 255, 0.14);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 25%, #13294b 0%, var(--bg-bot) 55%, var(--bg-top) 100%);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      color: #f8fafc;
+    }
+
+    canvas#scene {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .hud {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+      pointer-events: none;
+      z-index: 2;
+      width: min(92vw, 520px);
+    }
+
+    .hud h1 {
+      font-size: clamp(1.25rem, 4.5vw, 2rem);
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      text-shadow: 0 0 18px rgba(255, 209, 102, 0.45);
+    }
+
+    .hud .wish {
+      margin-top: 5px;
+      font-size: clamp(0.88rem, 3.2vw, 1.02rem);
+      font-weight: 600;
+      color: #ffe699;
+      text-shadow: 0 0 12px rgba(255, 209, 102, 0.35);
+    }
+
+    .hud p {
+      margin-top: 3px;
+      font-size: 0.78rem;
+      opacity: 0.82;
+    }
+
+    .wish-banner {
+      position: fixed;
+      bottom: 72px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(10, 18, 32, 0.65);
+      border: 1px solid rgba(255, 209, 102, 0.35);
+      color: #fff3c4;
+      font-size: 0.82rem;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      z-index: 2;
+      pointer-events: none;
+      box-shadow: 0 0 16px rgba(255, 209, 102, 0.15);
+    }
+
+    .controls {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      padding: 8px 10px;
+      border-radius: 999px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+      z-index: 3;
+      max-width: 95vw;
+    }
+
+    button {
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.2s ease;
+    }
+
+    button:active {
+      transform: scale(0.96);
+    }
+
+    button.active {
+      background: rgba(255, 209, 102, 0.22);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <h1>MERRY CHRISTMAS</h1>
+    <div class="wish">Kỵ sĩ mèo Noel vui vẻ (=^･ω･^=)</div>
+    <p>Vuốt ngang để xoay cây • Chạm để đổi góc nhìn</p>
+  </div>
+
+  <canvas id="scene"></canvas>
+
+  <div class="wish-banner">⚔️ Chúc kỵ sĩ mèo Noel vui vẻ, ấm áp &amp; nhiều may mắn (=^･ω･^=) 🎄</div>
+
+  <div class="controls">
+    <button id="btnTheme" type="button">Đổi màu đèn</button>
+    <button id="btnSnow" class="active" type="button">Tuyết: Bật</button>
+    <button id="btnPause" type="button">Xoay: Tự động</button>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById("scene");
+      const ctx = canvas.getContext("2d", { alpha: true });
+
+      const btnTheme = document.getElementById("btnTheme");
+      const btnSnow = document.getElementById("btnSnow");
+      const btnPause = document.getElementById("btnPause");
+
+      const PALETTES = [
+        ["#ff595e", "#ffca3a", "#8ac926", "#1982c4", "#ff99c8"],
+        ["#ffd166", "#06d6a0", "#118ab2", "#ef476f", "#ffffff"],
+        ["#ff70a6", "#ff9770", "#ffd670", "#e9ff70", "#70d6ff"]
+      ];
+
+      let paletteIndex = 0;
+      let snowEnabled = true;
+      let autoRotate = true;
+
+      let width = 0;
+      let height = 0;
+      let dpr = 1;
+
+      let angleY = 0;
+      let dragOffset = 0;
+      let isDragging = false;
+      let lastX = 0;
+
+      const TREE_HEIGHT = 360;
+      const BASE_RADIUS = 145;
+      const PARTICLE_COUNT = 950;
+      const ORNAMENT_COUNT = 90;
+      const SNOW_COUNT = 140;
+
+      const treeParticles = [];
+      const ornaments = [];
+      const snowFlakes = [];
+
+      function rand(min, max) {
+        return Math.random() * (max - min) + min;
+      }
+
+      function initScene() {
+        treeParticles.length = 0;
+        ornaments.length = 0;
+        snowFlakes.length = 0;
+
+        for (let i = 0; i < PARTICLE_COUNT; i++) {
+          const t = i / PARTICLE_COUNT;
+          const y = t * TREE_HEIGHT - TREE_HEIGHT * 0.5;
+          const radius = Math.pow(t, 0.88) * BASE_RADIUS * rand(0.45, 1.05);
+          const theta = i * 0.36 + rand(-0.25, 0.25);
+          const isRibbon = i % 16 === 0;
+
+          treeParticles.push({
+            x: Math.cos(theta) * radius,
+            y,
+            z: Math.sin(theta) * radius,
+            size: isRibbon ? rand(2.4, 3.8) : rand(1.1, 2.5),
+            phase: rand(0, Math.PI * 2),
+            isRibbon,
+            colorIndex: i % 5
+          });
+        }
+
+        for (let i = 0; i < ORNAMENT_COUNT; i++) {
+          const t = rand(0.14, 0.98);
+          const y = t * TREE_HEIGHT - TREE_HEIGHT * 0.5;
+          const radius = Math.pow(t, 0.88) * BASE_RADIUS * 0.96;
+          const theta = rand(0, Math.PI * 2);
+
+          ornaments.push({
+            x: Math.cos(theta) * radius,
+            y,
+            z: Math.sin(theta) * radius,
+            size: rand(3.2, 5.8),
+            phase: rand(0, Math.PI * 2),
+            colorIndex: i % 5
+          });
+        }
+
+        for (let i = 0; i < SNOW_COUNT; i++) {
+          snowFlakes.push({
+            x: rand(-1, 1),
+            y: rand(-1, 1),
+            r: rand(0.8, 2.8),
+            speedY: rand(0.0018, 0.0055),
+            drift: rand(-0.0012, 0.0012),
+            alpha: rand(0.25, 0.85)
+          });
+        }
+      }
+
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function project3D(x, y, z, rotY) {
+        const cos = Math.cos(rotY);
+        const sin = Math.sin(rotY);
+
+        const rx = x * cos - z * sin;
+        const rz = x * sin + z * cos;
+
+        const fov = 540;
+        const depth = rz + 560;
+        const scale = fov / Math.max(depth, 80);
+
+        const centerX = width * 0.5;
+        const centerY = height * 0.54;
+        const fitScale = Math.min(width / 420, height / 620, 1.25);
+
+        return {
+          sx: centerX + rx * scale * fitScale,
+          sy: centerY + y * scale * fitScale,
+          scale: scale * fitScale,
+          depth: rz
+        };
+      }
+
+      function drawStar(cx, cy, spikes, outerR, innerR, rot) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(rot);
+        ctx.beginPath();
+        for (let i = 0; i < spikes * 2; i++) {
+          const r = i % 2 === 0 ? outerR : innerR;
+          const a = (i * Math.PI) / spikes;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = "#ffe66d";
+        ctx.shadowColor = "#ffd166";
+        ctx.shadowBlur = 24;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawSnow(time) {
+        if (!snowEnabled) return;
+        for (const s of snowFlakes) {
+          s.y += s.speedY;
+          s.x += s.drift + Math.sin(time * 0.001 + s.r) * 0.0006;
+
+          if (s.y > 1.05) {
+            s.y = -0.05;
+            s.x = rand(-0.05, 1.05);
+          }
+          if (s.x < -0.05) s.x = 1.05;
+          if (s.x > 1.05) s.x = -0.05;
+
+          ctx.beginPath();
+          ctx.arc(s.x * width, s.y * height, s.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(255, 255, 255, ${s.alpha})`;
+          ctx.fill();
+        }
+      }
+
+      function render(time) {
+        ctx.clearRect(0, 0, width, height);
+
+        const glow = ctx.createRadialGradient(
+          width * 0.5, height * 0.78, 10,
+          width * 0.5, height * 0.78, Math.min(width, height) * 0.35
+        );
+        glow.addColorStop(0, "rgba(46, 196, 182, 0.22)");
+        glow.addColorStop(1, "rgba(46, 196, 182, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, width, height);
+
+        drawSnow(time);
+
+        if (autoRotate && !isDragging) {
+          angleY += 0.011;
+        }
+        const totalRot = angleY + dragOffset;
+        const palette = PALETTES[paletteIndex];
+
+        const drawList = [];
+
+        for (const p of treeParticles) {
+          const pr = project3D(p.x, p.y, p.z, totalRot);
+          const twinkle = 0.55 + 0.45 * Math.sin(time * 0.004 + p.phase);
+          drawList.push({
+            type: "leaf",
+            depth: pr.depth,
+            sx: pr.sx,
+            sy: pr.sy,
+            r: Math.max(0.8, p.size * pr.scale),
+            alpha: twinkle,
+            color: p.isRibbon ? palette[p.colorIndex] : `rgba(82, 214, 129, ${0.45 + 0.45 * twinkle})`
+          });
+        }
+
+        for (const o of ornaments) {
+          const pr = project3D(o.x, o.y, o.z, totalRot);
+          const pulse = 0.65 + 0.35 * Math.sin(time * 0.006 + o.phase);
+          drawList.push({
+            type: "orb",
+            depth: pr.depth,
+            sx: pr.sx,
+            sy: pr.sy,
+            r: Math.max(2, o.size * pr.scale),
+            alpha: pulse,
+            color: palette[o.colorIndex]
+          });
+        }
+
+        drawList.sort((a, b) => a.depth - b.depth);
+
+        for (const item of drawList) {
+          ctx.save();
+          ctx.globalAlpha = item.alpha;
+          ctx.beginPath();
+          ctx.arc(item.sx, item.sy, item.r, 0, Math.PI * 2);
+          ctx.fillStyle = item.color;
+          if (item.type === "orb") {
+            ctx.shadowColor = item.color;
+            ctx.shadowBlur = 12;
+          }
+          ctx.fill();
+          ctx.restore();
+        }
+
+        const top = project3D(0, -TREE_HEIGHT * 0.5 - 18, 0, totalRot);
+        const starScale = Math.max(0.65, top.scale);
+        drawStar(top.sx, top.sy, 5, 18 * starScale, 8 * starScale, time * 0.0012);
+
+        requestAnimationFrame(render);
+      }
+
+      canvas.addEventListener("pointerdown", (e) => {
+        isDragging = true;
+        lastX = e.clientX;
+      });
+
+      window.addEventListener("pointermove", (e) => {
+        if (!isDragging) return;
+        dragOffset += (e.clientX - lastX) * 0.012;
+        lastX = e.clientX;
+      });
+
+      window.addEventListener("pointerup", () => {
+        isDragging = false;
+      });
+
+      btnTheme.addEventListener("click", () => {
+        paletteIndex = (paletteIndex + 1) % PALETTES.length;
+      });
+
+      btnSnow.addEventListener("click", () => {
+        snowEnabled = !snowEnabled;
+        btnSnow.classList.toggle("active", snowEnabled);
+        btnSnow.textContent = snowEnabled ? "Tuyết: Bật" : "Tuyết: Tắt";
+      });
+
+      btnPause.addEventListener("click", () => {
+        autoRotate = !autoRotate;
+        btnPause.classList.toggle("active", autoRotate);
+        btnPause.textContent = autoRotate ? "Xoay: Tự động" : "Xoay: Tạm dừng";
+      });
+
+      window.addEventListener("resize", resize);
+
+      resize();
+      initScene();
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>
